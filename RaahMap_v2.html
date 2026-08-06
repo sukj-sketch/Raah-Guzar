@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Raah — Maps</title>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+<style>
+  :root{
+    --ink:#000; --paper:#fff; --line:#e3e3e3; --muted:#6d6d6d;
+    --accent:#0b6b3a; --warn:#b23b1f; --pad:14px; --r:14px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+  #map{position:absolute;inset:0;background:#f6f6f6}
+
+  #boot{position:absolute;inset:0;z-index:2000;display:none;place-items:center;background:var(--paper);
+    padding:32px;text-align:center;font-size:14px;line-height:1.6}
+  #boot.on{display:grid}
+
+  .topbar{position:absolute;top:0;left:0;right:0;z-index:800;padding:calc(var(--pad) + env(safe-area-inset-top)) var(--pad) 0}
+  .searchwrap{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);
+    box-shadow:0 6px 22px rgba(0,0,0,.10);overflow:hidden}
+  .searchrow{display:flex;align-items:center;gap:8px;padding:10px 12px}
+  .searchrow input{flex:1;border:0;outline:0;font-size:16px;color:var(--ink);background:transparent;min-width:0}
+  .searchrow input::placeholder{color:var(--muted)}
+  .icnbtn{border:0;background:transparent;font-size:16px;padding:6px;cursor:pointer;color:var(--ink)}
+  .brand{font-weight:800;letter-spacing:.14em;font-size:11px;color:var(--muted)}
+
+  .results{max-height:44vh;overflow:auto;border-top:1px solid var(--line);display:none}
+  .results.on{display:block}
+  .ritem{padding:12px 14px;border-bottom:1px solid #f1f1f1;cursor:pointer}
+  .ritem:active{background:#f6f6f6}
+  .ritem .t{font-size:14px;font-weight:600}
+  .ritem .s{font-size:12px;color:var(--muted);margin-top:2px}
+
+  .chips{display:flex;gap:8px;margin-top:10px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;background:var(--paper);border:1px solid var(--line);border-radius:999px;
+    padding:8px 13px;font-size:13px;font-weight:600;box-shadow:0 3px 12px rgba(0,0,0,.07);cursor:pointer;white-space:nowrap}
+  .chip.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .chips.second .chip{font-weight:500;font-size:12.5px}
+
+  .fabs{position:absolute;right:var(--pad);bottom:calc(var(--pad) + 148px);z-index:800;
+    display:flex;flex-direction:column;gap:9px}
+  .fab{width:44px;height:44px;border-radius:50%;background:var(--paper);border:1px solid var(--line);
+    box-shadow:0 5px 16px rgba(0,0,0,.13);font-size:17px;display:grid;place-items:center;cursor:pointer}
+  .fab.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .fab:active{transform:scale(.94)}
+
+  .sheet{position:absolute;left:0;right:0;bottom:0;z-index:850;background:var(--paper);
+    border-top:1px solid var(--line);border-radius:20px 20px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.12);
+    padding:8px var(--pad) calc(var(--pad) + env(safe-area-inset-bottom));
+    transform:translateY(calc(100% - 60px));transition:transform .28s cubic-bezier(.22,.8,.3,1)}
+  .sheet.open{transform:translateY(0)}
+  .grip{width:38px;height:4px;border-radius:2px;background:#d5d5d5;margin:2px auto 10px}
+  .sheet h2{margin:0 0 2px;font-size:16px;font-weight:700}
+  .sub{font-size:12px;color:var(--muted);margin-bottom:12px}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:10px}
+  .stat{border:1px solid var(--line);border-radius:12px;padding:9px 5px;text-align:center}
+  .stat b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+  .stat span{font-size:9px;letter-spacing:.07em;color:var(--muted);text-transform:uppercase}
+
+  .alts{display:flex;gap:7px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
+  .alts::-webkit-scrollbar{display:none}
+  .alt{flex:0 0 auto;border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:12px;cursor:pointer}
+  .alt.on{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+
+  .steps{max-height:32vh;overflow:auto;margin:0;padding:0;list-style:none}
+  .steps li{display:flex;gap:10px;padding:10px 2px;border-bottom:1px solid #f2f2f2;font-size:13.5px;line-height:1.45}
+  .steps li.next{background:#f7f7f7;font-weight:600}
+  .steps .d{flex:0 0 54px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;padding-top:2px}
+  .lm{color:var(--accent);font-weight:600}
+
+  .row{display:flex;gap:8px;margin-top:8px}
+  .btn{flex:1;padding:12px;border-radius:12px;border:1px solid var(--ink);background:var(--paper);
+    font-size:13px;font-weight:700;cursor:pointer}
+  .btn.solid{background:var(--ink);color:var(--paper)}
+  .btn.danger{border-color:var(--warn);color:var(--warn)}
+
+  .banner{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:var(--pad);right:var(--pad);
+    z-index:870;background:var(--ink);color:var(--paper);border-radius:var(--r);padding:14px 16px;display:none}
+  .banner.on{display:block}
+  .banner .b1{font-size:11px;letter-spacing:.1em;opacity:.7;text-transform:uppercase}
+  .banner .b2{font-size:17px;font-weight:700;margin-top:4px;line-height:1.3}
+  .banner .b3{font-size:12px;opacity:.75;margin-top:5px}
+
+  .toast{position:absolute;left:50%;bottom:94px;transform:translate(-50%,20px);z-index:900;
+    background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:999px;font-size:13px;
+    opacity:0;pointer-events:none;transition:.25s;max-width:82%;text-align:center}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+
+  .leaflet-control-attribution{font-size:9px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+<div id="boot"></div>
+
+<div class="banner" id="banner">
+  <div class="b1" id="b-eta">—</div>
+  <div class="b2" id="b-instr">—</div>
+  <div class="b3" id="b-then">—</div>
+</div>
+
+<div class="topbar" id="topbar">
+  <div class="searchwrap">
+    <div class="searchrow">
+      <span class="brand">RAAH</span>
+      <input id="q" type="search" placeholder="Search place, address or landmark" autocomplete="off">
+      <button class="icnbtn" id="clr">✕</button>
+    </div>
+    <div class="results" id="res"></div>
+  </div>
+  <div class="chips">
+    <button class="chip on" data-mode="driving">🚗 Car</button>
+    <button class="chip" data-mode="bike">🏍️ Bike</button>
+    <button class="chip" data-mode="rickshaw">🛺 Rickshaw</button>
+    <button class="chip" data-mode="truck">🚚 Loader</button>
+    <button class="chip" data-mode="foot">🚶 Walk</button>
+  </div>
+  <div class="chips second">
+    <button class="chip" data-poi="fuel">⛽ Petrol</button>
+    <button class="chip" data-poi="atm">🏧 ATM</button>
+    <button class="chip" data-poi="hospital">🏥 Hospital</button>
+    <button class="chip" data-poi="pharmacy">💊 Pharmacy</button>
+    <button class="chip" data-poi="place_of_worship">🕌 Masjid</button>
+    <button class="chip" data-poi="restaurant">🍽️ Food</button>
+  </div>
+</div>
+
+<div class="fabs">
+  <button class="fab" id="gps">◎</button>
+  <button class="fab" id="nav">▶</button>
+  <button class="fab" id="voice">🔊</button>
+  <button class="fab" id="save">★</button>
+  <button class="fab" id="hazard">⚠</button>
+  <button class="fab" id="list">☰</button>
+</div>
+
+<div class="sheet" id="sheet">
+  <div class="grip" id="grip"></div>
+  <h2 id="stitle">Set a destination</h2>
+  <div class="sub" id="ssub">Search above, long-press the map, or tap a category chip.</div>
+
+  <div class="alts" id="alts" style="display:none"></div>
+
+  <div class="stats" id="stats" style="display:none">
+    <div class="stat"><b id="v-dist">—</b><span>Distance</span></div>
+    <div class="stat"><b id="v-time">—</b><span>Time</span></div>
+    <div class="stat"><b id="v-cost">—</b><span>Fuel Rs</span></div>
+    <div class="stat"><b id="v-eta">—</b><span>Arrive</span></div>
+  </div>
+
+  <ul class="steps" id="steps"></ul>
+
+  <div class="row" id="acts" style="display:none">
+    <button class="btn solid" id="startNav">Start</button>
+    <button class="btn" id="share">Share</button>
+    <button class="btn danger" id="clearRoute">Clear</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+
+/* =====================================================================
+   RAAH MAPS  —  single-file map app
+   Classes: Store · Toast · Speaker · Geo · Places · Router · Landmarks
+            Navigator · RaahApp
+   ===================================================================== */
+
+/* ---------- persistence with graceful in-memory fallback ---------- */
+class Store {
+  constructor(key){
+    this.key = key; this.ok = true; this.mem = [];
+    try { const raw = localStorage.getItem(key); this.mem = raw ? JSON.parse(raw) : []; }
+    catch(e){ this.ok = false; }
+  }
+  all(){ return this.mem; }
+  add(item){ this.mem.push(item); this.flush(); return item; }
+  unshiftUnique(item, byKey){
+    this.mem = this.mem.filter(x => x[byKey] !== item[byKey]);
+    this.mem.unshift(item); this.mem = this.mem.slice(0,8); this.flush(); return item;
+  }
+  flush(){ try { if(this.ok) localStorage.setItem(this.key, JSON.stringify(this.mem)); } catch(e){ this.ok = false; } }
+}
+
+class Toast {
+  constructor(el){ this.el = el; this.t = null; }
+  show(msg, ms=2400){
+    this.el.textContent = msg; this.el.classList.add("on");
+    clearTimeout(this.t); this.t = setTimeout(() => this.el.classList.remove("on"), ms);
+  }
+}
+
+/* ---------- voice guidance ---------- */
+class Speaker {
+  constructor(){ this.on = false; this.ok = "speechSynthesis" in window; this.last = ""; }
+  toggle(){ this.on = this.ok && !this.on; if(this.on) this.say("Voice guidance on"); return this.on; }
+  say(text){
+    if(!this.on || !this.ok || text === this.last) return;
+    this.last = text;
+    const u = new SpeechSynthesisUtterance(text.replace(/<[^>]+>/g,""));
+    u.rate = 1.02; u.lang = "en-IN";
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }
+}
+
+/* ---------- geometry helpers ---------- */
+class Geom {
+  static R = 6371000;
+  static rad(d){ return d * Math.PI / 180; }
+  static meters(a, b){
+    const dLat = Geom.rad(b[0]-a[0]), dLng = Geom.rad(b[1]-a[1]);
+    const s = Math.sin(dLat/2)**2 + Math.cos(Geom.rad(a[0]))*Math.cos(Geom.rad(b[0]))*Math.sin(dLng/2)**2;
+    return 2 * Geom.R * Math.asin(Math.sqrt(s));
+  }
+  static nearestOnPath(pt, path){
+    let best = Infinity, idx = 0;
+    for(let i=0;i<path.length;i++){
+      const d = Geom.meters(pt, path[i]);
+      if(d < best){ best = d; idx = i; }
+    }
+    return { dist:best, index:idx };
+  }
+}
+
+/* ---------- geocoding ---------- */
+class Geo {
+  static async locate(){
+    return new Promise((res, rej) => {
+      if(!navigator.geolocation) return rej(new Error("This browser has no location support"));
+      navigator.geolocation.getCurrentPosition(
+        p => res({ lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy,
+                   heading:p.coords.heading, speed:p.coords.speed }),
+        e => rej(new Error(e.code === 1 ? "Location permission denied — allow it in the address bar" : "Could not get a location fix")),
+        { enableHighAccuracy:true, timeout:12000, maximumAge:20000 }
+      );
+    });
+  }
+  static async search(text, near){
+    let url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&q=" + encodeURIComponent(text);
+    if(near) url += `&viewbox=${near.lng-0.6},${near.lat+0.6},${near.lng+0.6},${near.lat-0.6}`;
+    const r = await fetch(url);
+    if(!r.ok) throw new Error("Search service unreachable");
+    return (await r.json()).map(x => ({
+      lat:+x.lat, lng:+x.lon,
+      title:x.name || x.display_name.split(",")[0],
+      sub:x.display_name
+    }));
+  }
+  static async reverse(lat,lng){
+    try{
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
+      const j = await r.json();
+      return j.name || (j.display_name||"").split(",").slice(0,2).join(",") || "Dropped pin";
+    }catch(e){ return "Dropped pin"; }
+  }
+}
+
+/* ---------- nearby category search via Overpass ---------- */
+class Places {
+  static async nearby(kind, center, radius=3000){
+    const q = `[out:json][timeout:20];node["amenity"="${kind}"](around:${radius},${center.lat},${center.lng});out body 25;`;
+    const r = await fetch("https://overpass-api.de/api/interpreter", { method:"POST", body:"data=" + encodeURIComponent(q) });
+    if(!r.ok) throw new Error("Nearby search unreachable");
+    const j = await r.json();
+    return (j.elements||[]).map(e => ({
+      lat:e.lat, lng:e.lon,
+      title:(e.tags && (e.tags.name || e.tags.brand)) || kind.replace(/_/g," "),
+      sub:(e.tags && e.tags["addr:street"]) || `${Math.round(Geom.meters([center.lat,center.lng],[e.lat,e.lon]))} m away`,
+      _m:Geom.meters([center.lat,center.lng],[e.lat,e.lon])
+    })).sort((a,b)=>a._m-b._m);
+  }
+}
+
+/* ---------- routing with alternatives + local cost model ---------- */
+class Router {
+  static PROFILES = {
+    driving:  { osrm:"driving", label:"Car",      factor:1.00, kmpl:11, price:270 },
+    bike:     { osrm:"driving", label:"Bike",     factor:0.86, kmpl:40, price:270 },
+    rickshaw: { osrm:"driving", label:"Rickshaw", factor:1.42, kmpl:30, price:270 },
+    truck:    { osrm:"driving", label:"Loader",   factor:1.30, kmpl:7,  price:283 },
+    foot:     { osrm:"foot",    label:"Walk",     factor:1.00, kmpl:0,  price:0   }
+  };
+
+  static async route(from, to, mode, vias=[]){
+    const p = Router.PROFILES[mode] || Router.PROFILES.driving;
+    const pts = [from, ...vias, to].map(x => `${x.lng},${x.lat}`).join(";");
+    const url = `https://router.project-osrm.org/route/v1/${p.osrm}/${pts}`
+      + `?overview=full&geometries=geojson&steps=true&alternatives=true`;
+    const r = await fetch(url);
+    if(!r.ok) throw new Error("Routing service unreachable");
+    const j = await r.json();
+    if(j.code !== "Ok" || !j.routes.length) throw new Error("No route found between these points");
+
+    return j.routes.map(rt => {
+      const km = rt.distance / 1000;
+      const mins = (rt.duration / 60) * p.factor;
+      return {
+        km, mins, profile:p,
+        fuel: p.kmpl ? (km / p.kmpl) * p.price : 0,
+        line: rt.geometry.coordinates.map(c => [c[1], c[0]]),
+        steps: rt.legs.flatMap(l => l.steps).map(s => ({
+          text: Landmarks.humanise(s),
+          meters: s.distance,
+          at: [s.maneuver.location[1], s.maneuver.location[0]]
+        })).filter(s => s.text)
+      };
+    });
+  }
+}
+
+/* ---------- turn OSRM maneuvers into local-style directions ---------- */
+class Landmarks {
+  static DIR = { left:"left", right:"right", "slight left":"slightly left", "slight right":"slightly right",
+    "sharp left":"sharp left", "sharp right":"sharp right", straight:"straight", uturn:"U-turn" };
+
+  static humanise(s){
+    const m = s.maneuver;
+    const road = s.name && s.name.trim() ? s.name.trim() : "";
+    const mod = Landmarks.DIR[m.modifier] || m.modifier || "";
+    const on = road ? ` onto <span class="lm">${road}</span>` : "";
+    switch(m.type){
+      case "depart":      return road ? `Start on <span class="lm">${road}</span>` : "Start from here";
+      case "arrive":      return "You have arrived";
+      case "turn":        return `Turn ${mod}${on}`;
+      case "new name":    return `Continue${on}`;
+      case "merge":       return `Merge ${mod}${on}`;
+      case "on ramp":     return `Take the ramp ${mod}${on}`;
+      case "off ramp":    return `Exit ${mod}${on}`;
+      case "fork":        return `Keep ${mod}${on}`;
+      case "roundabout":
+      case "rotary":      return `At the chowk take exit ${m.exit || 1}${on}`;
+      case "end of road": return `At the end of the road go ${mod}${on}`;
+      case "continue":    return `Keep going ${mod || "straight"}${on}`;
+      default:            return road ? `Continue${on}` : "";
+    }
+  }
+  static dist(m){ return m >= 1000 ? (m/1000).toFixed(1) + " km" : Math.round(m) + " m"; }
+}
+
+/* ---------- live turn-by-turn engine ---------- */
+class Navigator {
+  constructor(app){ this.app = app; this.watch = null; this.active = false; this.offCount = 0; }
+
+  start(){
+    if(!this.app.route) return this.app.toast.show("Pick a destination first");
+    if(!navigator.geolocation) return this.app.toast.show("No location support");
+    this.active = true; this.offCount = 0;
+    document.getElementById("banner").classList.add("on");
+    document.getElementById("topbar").style.display = "none";
+    document.getElementById("nav").classList.add("on");
+    document.getElementById("sheet").classList.remove("open");
+    this.watch = navigator.geolocation.watchPosition(
+      p => this.tick({ lat:p.coords.latitude, lng:p.coords.longitude, speed:p.coords.speed }),
+      () => this.app.toast.show("Lost the location signal"),
+      { enableHighAccuracy:true, maximumAge:1000, timeout:15000 }
+    );
+    this.app.toast.show("Navigation started");
+  }
+
+  stop(){
+    this.active = false;
+    if(this.watch !== null) navigator.geolocation.clearWatch(this.watch);
+    this.watch = null;
+    document.getElementById("banner").classList.remove("on");
+    document.getElementById("topbar").style.display = "";
+    document.getElementById("nav").classList.remove("on");
+  }
+
+  tick(pos){
+    const r = this.app.route;
+    this.app.setMe(pos);
+    this.app.map.setView([pos.lat,pos.lng], 17, { animate:true });
+
+    const snap = Geom.nearestOnPath([pos.lat,pos.lng], r.line);
+    if(snap.dist > 60){
+      if(++this.offCount >= 3){ this.offCount = 0; this.app.toast.show("Off route — recalculating"); this.app.buildRoute(); }
+      return;
+    }
+    this.offCount = 0;
+
+    // remaining distance along the polyline
+    let remain = 0;
+    for(let i = snap.index; i < r.line.length - 1; i++) remain += Geom.meters(r.line[i], r.line[i+1]);
+    const kmLeft = remain / 1000;
+    const minsLeft = (kmLeft / (r.km || 1)) * r.mins;
+
+    // next instruction = nearest upcoming step
+    let next = null, then = null, bestD = Infinity;
+    r.steps.forEach((s, i) => {
+      const d = Geom.meters([pos.lat,pos.lng], s.at);
+      if(d < bestD){ bestD = d; next = s; then = r.steps[i+1] || null; }
+    });
+
+    const eta = new Date(Date.now() + minsLeft*60000)
+      .toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
+    document.getElementById("b-eta").textContent =
+      `${Landmarks.dist(bestD)} · ${kmLeft.toFixed(1)} km left · arrive ${eta}`;
+    document.getElementById("b-instr").innerHTML = next ? next.text : "Follow the route";
+    document.getElementById("b-then").innerHTML = then ? "Then: " + then.text : "";
+
+    if(next && bestD < 160) this.app.speaker.say(`In ${Landmarks.dist(bestD)}, ${next.text}`);
+    if(remain < 40){ this.app.speaker.say("You have arrived"); this.app.toast.show("You have arrived"); this.stop(); }
+  }
+}
+
+/* ---------- application ---------- */
+class RaahApp {
+  constructor(){
+    this.mode = "driving";
+    this.from = null; this.to = null;
+    this.routes = []; this.route = null; this.routeIdx = 0;
+    this.lines = []; this.poiLayer = null;
+    this.toMarker = null; this.meMarker = null; this.meCircle = null;
+    this.saved   = new Store("raah.saved");
+    this.hazards = new Store("raah.hazards");
+    this.recent  = new Store("raah.recent");
+    this.toast   = new Toast(document.getElementById("toast"));
+    this.speaker = new Speaker();
+    this.nav     = new Navigator(this);
+    this.timer = null; this.busy = false;
+  }
+
+  init(){
+    if(typeof L === "undefined"){
+      const b = document.getElementById("boot");
+      b.classList.add("on");
+      b.innerHTML = "<div><b>Map library did not load.</b><br>"
+        + "This preview blocks outside scripts. Download the file and open it in Chrome on your phone — it will work there.</div>";
+      return;
+    }
+    this.map = L.map("map", { zoomControl:false }).setView([30.3753, 69.3451], 5.4);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom:19, attribution:"&copy; OpenStreetMap contributors · routing by OSRM"
+    }).addTo(this.map);
+    this.poiLayer = L.layerGroup().addTo(this.map);
+
+    this.bindUI();
+    this.drawStored();
+    this.locateMe(true);
+    if(!this.saved.ok) this.toast.show("Private browsing: saved places will not persist", 3400);
+  }
+
+  bindUI(){
+    const $ = id => document.getElementById(id);
+
+    $("q").addEventListener("input", e => {
+      const v = e.target.value.trim();
+      clearTimeout(this.timer);
+      if(v.length < 3) return this.showResults(this.recent.all().map(r => ({...r, sub:"Recent"})));
+      this.timer = setTimeout(() => this.runSearch(v), 400);
+    });
+    $("q").addEventListener("focus", () => {
+      if(!$("q").value) this.showResults(this.recent.all().map(r => ({...r, sub:"Recent"})));
+    });
+    $("clr").addEventListener("click", () => { $("q").value = ""; this.showResults([]); });
+
+    document.querySelectorAll(".chip[data-mode]").forEach(c => {
+      c.addEventListener("click", () => {
+        document.querySelectorAll(".chip[data-mode]").forEach(x => x.classList.remove("on"));
+        c.classList.add("on"); this.mode = c.dataset.mode;
+        if(this.to) this.buildRoute();
+      });
+    });
+    document.querySelectorAll(".chip[data-poi]").forEach(c => {
+      c.addEventListener("click", () => this.findNearby(c.dataset.poi, c.textContent.trim()));
+    });
+
+    this.map.on("click", () => this.showResults([]));
+    this.map.on("contextmenu", e => this.setDestination(e.latlng.lat, e.latlng.lng));
+    let press = null;
+    this.map.on("mousedown touchstart", e => { press = setTimeout(() => this.setDestination(e.latlng.lat, e.latlng.lng), 550); });
+    this.map.on("mouseup touchend dragstart move zoomstart", () => clearTimeout(press));
+
+    $("gps").addEventListener("click", () => this.locateMe(false));
+    $("nav").addEventListener("click", () => this.nav.active ? this.nav.stop() : this.nav.start());
+    $("voice").addEventListener("click", e => {
+      const on = this.speaker.toggle();
+      e.currentTarget.classList.toggle("on", on);
+      this.toast.show(on ? "Voice guidance on" : "Voice guidance off");
+    });
+    $("save").addEventListener("click", () => this.savePlace());
+    $("hazard").addEventListener("click", () => this.reportHazard());
+    $("list").addEventListener("click", () => this.showSavedList());
+    $("grip").addEventListener("click", () => $("sheet").classList.toggle("open"));
+    $("startNav").addEventListener("click", () => this.nav.start());
+    $("share").addEventListener("click", () => this.shareRoute());
+    $("clearRoute").addEventListener("click", () => this.clearRoute());
+  }
+
+  /* ---------- search ---------- */
+  async runSearch(text){
+    try{
+      const list = await Geo.search(text, this.from);
+      this.showResults(list.length ? list
+        : [{ title:"Nothing found", sub:"Try a nearby road or a landmark name", dead:true }]);
+    }catch(err){ this.toast.show(err.message); }
+  }
+
+  showResults(items){
+    const box = document.getElementById("res");
+    box.innerHTML = "";
+    if(!items || !items.length) return box.classList.remove("on");
+    items.forEach(it => {
+      const d = document.createElement("div");
+      d.className = "ritem";
+      d.innerHTML = '<div class="t"></div><div class="s"></div>';
+      d.querySelector(".t").textContent = it.title;
+      d.querySelector(".s").textContent = it.sub || "";
+      if(!it.dead) d.addEventListener("click", () => {
+        this.showResults([]);
+        document.getElementById("q").value = it.title;
+        this.recent.unshiftUnique({ title:it.title, lat:it.lat, lng:it.lng }, "title");
+        this.setDestination(it.lat, it.lng, it.title);
+      });
+      box.appendChild(d);
+    });
+    box.classList.add("on");
+  }
+
+  async findNearby(kind, label){
+    if(!this.from){ this.toast.show("Turn on location first"); return this.locateMe(false); }
+    this.toast.show("Looking for " + label + " nearby…");
+    try{
+      const list = await Places.nearby(kind, this.from);
+      if(!list.length) return this.toast.show("Nothing found within 3 km");
+      this.poiLayer.clearLayers();
+      list.forEach(p => L.circleMarker([p.lat,p.lng], { radius:6, color:"#0b6b3a", weight:2, fillColor:"#fff", fillOpacity:1 })
+        .addTo(this.poiLayer).bindPopup(p.title));
+      this.showResults(list);
+      this.toast.show(list.length + " found");
+    }catch(err){ this.toast.show(err.message); }
+  }
+
+  /* ---------- location ---------- */
+  setMe(p){
+    this.from = p;
+    if(this.meMarker) this.map.removeLayer(this.meMarker);
+    if(this.meCircle) this.map.removeLayer(this.meCircle);
+    this.meMarker = L.circleMarker([p.lat,p.lng], { radius:7, color:"#000", weight:3, fillColor:"#fff", fillOpacity:1 })
+      .addTo(this.map).bindPopup("You are here");
+    if(p.acc) this.meCircle = L.circle([p.lat,p.lng], { radius:p.acc, color:"#000", weight:1, opacity:.22, fillOpacity:.05 }).addTo(this.map);
+  }
+
+  async locateMe(quiet){
+    try{
+      const p = await Geo.locate();
+      this.setMe(p);
+      if(!this.to) this.map.setView([p.lat,p.lng], 15);
+      if(!quiet) this.toast.show("Location updated");
+      if(this.to) this.buildRoute();
+    }catch(err){ if(!quiet) this.toast.show(err.message); }
+  }
+
+  /* ---------- destination + routes ---------- */
+  async setDestination(lat, lng, title){
+    this.to = { lat, lng, title: title || null };
+    if(this.toMarker) this.map.removeLayer(this.toMarker);
+    this.toMarker = L.marker([lat,lng]).addTo(this.map);
+    if(!this.to.title) this.to.title = await Geo.reverse(lat,lng);
+    this.toMarker.bindPopup(this.to.title);
+    this.buildRoute();
+  }
+
+  async buildRoute(){
+    if(!this.to) return;
+    if(!this.from){ this.toast.show("Turn on location first"); return this.locateMe(false); }
+    if(this.busy) return;
+    this.busy = true;
+    const t0 = performance.now();
+    document.getElementById("stitle").textContent = "Calculating…";
+    document.getElementById("sheet").classList.add("open");
+
+    try{
+      this.routes = await Router.route(this.from, this.to, this.mode);
+      this.routeIdx = 0;
+      this.selectRoute(0, performance.now() - t0);
+    }catch(err){
+      document.getElementById("stitle").textContent = "Route not available";
+      document.getElementById("ssub").textContent = err.message;
+      this.toast.show(err.message);
+    }finally{ this.busy = false; }
+  }
+
+  selectRoute(i, ms){
+    this.routeIdx = i;
+    this.route = this.routes[i];
+    this.lines.forEach(l => this.map.removeLayer(l));
+    this.lines = this.routes.map((r, k) => L.polyline(r.line, {
+      color:"#000", weight: k === i ? 6 : 3, opacity: k === i ? .9 : .28
+    }).addTo(this.map).on("click", () => this.selectRoute(k, 0)));
+    this.map.fitBounds(this.lines[i].getBounds(), { padding:[55,55] });
+    this.paint(ms);
+  }
+
+  paint(ms){
+    const $ = id => document.getElementById(id);
+    const r = this.route;
+    $("stitle").textContent = this.to.title;
+    $("ssub").textContent = `${r.profile.label}${ms ? " · computed in " + ms.toFixed(0) + " ms" : ""}`;
+
+    const alts = $("alts"); alts.innerHTML = ""; alts.style.display = this.routes.length > 1 ? "flex" : "none";
+    this.routes.forEach((x, k) => {
+      const b = document.createElement("div");
+      b.className = "alt" + (k === this.routeIdx ? " on" : "");
+      b.textContent = `Route ${k+1} · ${x.km.toFixed(1)} km · ${Math.round(x.mins)} min`;
+      b.addEventListener("click", () => this.selectRoute(k, 0));
+      alts.appendChild(b);
+    });
+
+    $("stats").style.display = "grid";
+    $("acts").style.display = "flex";
+    $("v-dist").textContent = r.km.toFixed(1) + " km";
+    $("v-time").textContent = r.mins < 60 ? Math.round(r.mins) + "m"
+      : Math.floor(r.mins/60) + "h" + Math.round(r.mins%60) + "m";
+    $("v-cost").textContent = r.fuel ? Math.round(r.fuel) : "—";
+    $("v-eta").textContent = new Date(Date.now() + r.mins*60000)
+      .toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" });
+
+    const ul = $("steps"); ul.innerHTML = "";
+    r.steps.forEach(s => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span class="d">${Landmarks.dist(s.meters)}</span><span>${s.text}</span>`;
+      li.addEventListener("click", () => this.map.setView(s.at, 17));
+      ul.appendChild(li);
+    });
+  }
+
+  clearRoute(){
+    this.nav.stop();
+    this.lines.forEach(l => this.map.removeLayer(l)); this.lines = [];
+    if(this.toMarker) this.map.removeLayer(this.toMarker);
+    this.toMarker = null; this.to = null; this.route = null; this.routes = [];
+    const $ = id => document.getElementById(id);
+    $("stitle").textContent = "Set a destination";
+    $("ssub").textContent = "Search above, long-press the map, or tap a category chip.";
+    $("stats").style.display = "none"; $("acts").style.display = "none";
+    $("alts").style.display = "none"; $("steps").innerHTML = "";
+  }
+
+  async shareRoute(){
+    if(!this.to) return this.toast.show("No destination set");
+    const text = `${this.to.title}\nhttps://www.openstreetmap.org/?mlat=${this.to.lat}&mlon=${this.to.lng}#map=17/${this.to.lat}/${this.to.lng}`;
+    try{
+      if(navigator.share) await navigator.share({ title:this.to.title, text });
+      else { await navigator.clipboard.writeText(text); this.toast.show("Link copied"); }
+    }catch(e){ this.toast.show("Could not share"); }
+  }
+
+  /* ---------- saved + hazards ---------- */
+  savePlace(){
+    const c = this.to ? this.to : this.map.getCenter();
+    const name = prompt("Name this place", this.to ? this.to.title : "My place");
+    if(!name) return;
+    this.markSaved(this.saved.add({ id:Date.now(), name, lat:c.lat, lng:c.lng }));
+    this.toast.show("Saved: " + name);
+  }
+  markSaved(it){
+    L.circleMarker([it.lat,it.lng], { radius:6, color:"#0b6b3a", weight:3, fillColor:"#fff", fillOpacity:1 })
+      .addTo(this.map).bindPopup("★ " + it.name);
+  }
+  reportHazard(){
+    const kind = prompt("What is here? (flooding / road block / construction / checkpost)");
+    if(!kind) return;
+    const c = this.map.getCenter();
+    this.markHazard(this.hazards.add({ id:Date.now(), kind, lat:c.lat, lng:c.lng, at:new Date().toISOString() }));
+    this.toast.show("Hazard marked at map centre");
+  }
+  markHazard(it){
+    L.circleMarker([it.lat,it.lng], { radius:8, color:"#b23b1f", weight:3, fillColor:"#fff", fillOpacity:1 })
+      .addTo(this.map).bindPopup("⚠ " + it.kind);
+  }
+  drawStored(){
+    this.saved.all().forEach(i => this.markSaved(i));
+    this.hazards.all().forEach(i => this.markHazard(i));
+  }
+
+  showSavedList(){
+    const items = this.saved.all();
+    const $ = id => document.getElementById(id);
+    $("stitle").textContent = "Saved places";
+    $("ssub").textContent = items.length ? items.length + " place(s) on this device" : "Nothing saved yet — tap ★ to save the map centre.";
+    $("stats").style.display = "none"; $("acts").style.display = "none"; $("alts").style.display = "none";
+    const ul = $("steps"); ul.innerHTML = "";
+    items.forEach(it => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span class="d">★</span><span>${it.name}</span>`;
+      li.addEventListener("click", () => { $("sheet").classList.remove("open"); this.setDestination(it.lat, it.lng, it.name); });
+      ul.appendChild(li);
+    });
+    $("sheet").classList.add("open");
+  }
+}
+
+/* ---------- run ---------- */
+const T0 = performance.now();
+const app = new RaahApp();
+window.addEventListener("load", () => {
+  app.init();
+  console.log("Raah Maps ready in " + (performance.now() - T0).toFixed(1) + " ms");
+});
+</script>
+</body>
+</html>
